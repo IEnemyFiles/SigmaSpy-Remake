@@ -13,10 +13,8 @@
 
 local Ui = {
 	DefaultEditorContent = [=[--[[
-	Sigma Spy, written by depso
+	Sigma Spy Remake, written by IEnemyFiles
 	Hooks rewritten and many more fixes!
-
-	Discord: https://discord.gg/bkUkm2vSbv
 ]]]=],
 	LogLimit = 100,
 	MinEditorBuffer = 65536,
