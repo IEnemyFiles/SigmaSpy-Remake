@@ -3,6 +3,7 @@ local Configuration = {
 	UseWorkspace = false, 
 	NoActors = false,
 	FolderName = "Sigma Spy",
+	UiParent = nil, --// "PlayerGui" or "CoreGui" to force the UI parent (try "PlayerGui" if touch fails on mobile)
 	RepoUrl = "https://raw.githubusercontent.com/EnemySaga/Remake-Spy/refs/heads/main",
 	ParserUrl = "https://raw.githubusercontent.com/IEnemyFiles/Roblox-Parser/refs/heads/main/Main.luau",
 	--// ImGuiUI is tried in order. The release asset is built + compile-checked by CI,
@@ -88,6 +89,8 @@ end
 
 --// Create communication channel
 local ChannelId, Event = Communication:CreateChannel()
+--// The UI side needs the channel too (Exclude/Block remote options send through it)
+Communication:SetChannel(Event)
 Communication:AddCommCallback("QueueLog", function(...)
 	Ui:QueueLog(...)
 end)

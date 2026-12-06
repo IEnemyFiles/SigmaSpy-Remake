@@ -13,7 +13,7 @@
 
 local Ui = {
 	DefaultEditorContent = [=[--[[
-	Sigma Spy Remake, written by EnemyFiles
+	Sigma Spy, written by depso
 	Hooks rewritten and many more fixes!
 
 	Discord: https://discord.gg/bkUkm2vSbv
@@ -576,7 +576,19 @@ function Ui:DrawMainWindow()
 		Height = math.min(Height, Display.y - Margin * 2)
 	end
 
-	ImGui.SetNextWindowSize(ImVec2(Width, Height), G.ImGuiCond.FirstUseEver)
+	--// Size picked in Options > Window size, applied once
+	local Pending = self.PendingSize
+	if Pending then
+		self.PendingSize = nil
+		local MaxW = Display and Display.x > 0 and Display.x - Margin or 4000
+		local MaxH = Display and Display.y > 0 and Display.y - Margin or 4000
+		Width = math.clamp(Pending[1], 280, MaxW)
+		Height = math.clamp(Pending[2], 200, MaxH)
+		self.CurrentSize = {Width, Height}
+		ImGui.SetNextWindowSize(ImVec2(Width, Height), G.ImGuiCond.Always or 1)
+	else
+		ImGui.SetNextWindowSize(ImVec2(Width, Height), G.ImGuiCond.FirstUseEver)
+	end
 	ImGui.SetNextWindowPos(ImVec2(Margin, Margin), G.ImGuiCond.FirstUseEver)
 
 	--// "###" keeps the window ID stable while the title changes
@@ -742,7 +754,8 @@ function Ui:DrawCheckboxes(Dict: table, Keys: table, Callback)
 		local Pressed, Value = ImGui.Checkbox(Key, Dict[Key])
 		if Pressed then
 			Dict[Key] = Value
-			if Callback then Callback(Key, Value) end
+			--// Deferred: an error here must not break the ImGui frame (that closes the UI)
+			if Callback then self:Defer(Callback, Key, Value) end
 		end
 	end
 end
@@ -789,6 +802,42 @@ function Ui:DrawRemoteTab(Data)
 	end
 end
 
+--// Window size controls (presets and +/- steppers), so the UI is never too big
+function Ui:DrawWindowSizeOptions()
+	local Size = self.CurrentSize
+	if not Size then
+		local Width, Height = self:GetWindowSize()
+		Size = {Width, Height}
+		self.CurrentSize = Size
+	end
+
+	ImGui.TextUnformatted(`Current: {math.floor(Size[1])} x {math.floor(Size[2])}`)
+
+	local Presets = {
+		{"Small", 360, 240},
+		{"Medium", 480, 320},
+		{"Large", 640, 400},
+	}
+	for Index, Preset in next, Presets do
+		if Index > 1 then ImGui.SameLine() end
+		if ImGui.Button(`{Preset[1]}##size{Index}`) then
+			self.PendingSize = {Preset[2], Preset[3]}
+		end
+	end
+
+	local Step = 40
+	local Steppers = {
+		{"Width -", -Step, 0}, {"Width +", Step, 0},
+		{"Height -", 0, -Step}, {"Height +", 0, Step},
+	}
+	for Index, Stepper in next, Steppers do
+		if Index % 2 == 0 then ImGui.SameLine() end
+		if ImGui.Button(`{Stepper[1]}##step{Index}`) then
+			self.PendingSize = {Size[1] + Stepper[2], Size[2] + Stepper[3]}
+		end
+	end
+end
+
 function Ui:DrawOptionsTab()
 	ImGui.SeparatorText("Logs")
 	self:DrawButtonRow(self.GlobalButtons)
@@ -809,6 +858,9 @@ function Ui:DrawOptionsTab()
 			ImGui.TextDisabled(`[{Keybind.Name}]`)
 		end
 	end
+
+	ImGui.SeparatorText("Window size")
+	self:DrawWindowSizeOptions()
 
 	ImGui.SeparatorText("Information")
 	ImGui.BulletText("Sigma spy - Written by depso!")
