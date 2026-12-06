@@ -9,8 +9,7 @@ local Configuration = {
 	--// the committed build/ImGui.luau is the fallback. (Use ImGui.min.luau for a smaller download)
 	--// Set ImGuiUrl (a single string) to force one source.
 	ImGuiUrls = {
-		"https://github.com/IEnemyFiles/ImGuiUI/releases/latest/download/ImGui.luau",
-		"https://raw.githubusercontent.com/IEnemyFiles/ImGuiUI/refs/heads/main/build/ImGui.luau"
+		"https://github.com/IEnemyFiles/ImGuiUI/releases/download/latest/ImGui.luau"
 	}
 }
 
