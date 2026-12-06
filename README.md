@@ -1,5 +1,10 @@
 # Remake-Spy
 
+# How To Use 
+```
+loadstring(game:HttpGet("https://github.com/IEnemyFiles/SigmaSpy-Remake/releases/download/latest/Main.lua"))()
+```
+
 ## UI: ReGui -> ImGuiUI
 - `src/lib/Ui.lua` rewritten as an immediate-mode ImGuiUI UI (remote list, remote info, editor, options, console, pop-out editors, connection viewer, message boxes).
 - ImGuiUI is downloaded in `Ui:Init` (never at require time, so Actors don't load it). `Configuration.ImGuiUrls` is tried in order; set `ImGuiUrl` to force one.
