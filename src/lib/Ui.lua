@@ -222,6 +222,12 @@ function Ui:GetHiddenParent(): Instance
 	--// Configuration.UiParent = "PlayerGui" | "CoreGui" forces a parent (some mobile
 	--// executors do not deliver touch input to gethui() containers)
 	local Forced = Configuration.UiParent
+	--// Touch input is not delivered to gethui() containers on many mobile executors,
+	--// so mobile defaults to PlayerGui. Set Configuration.UiParent = "Hidden" to opt out
+	if Forced == nil and self:IsMobile() then
+		Forced = "PlayerGui"
+	end
+
 	if Forced == "PlayerGui" then
 		return game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
 	elseif Forced == "CoreGui" then
@@ -522,6 +528,7 @@ function Ui:Frame()
 	ImGui.NewFrame()
 
 	self:DrawMainWindow()
+	self:DrawToggleIcon()
 	self:DrawWindows()
 	self:DrawModals()
 
@@ -540,8 +547,11 @@ function Ui:GetWindowSize(): (number, number)
 	return Size[1], Size[2]
 end
 
---// Touch devices have no keyboard to press P, so show a small button to reopen the UI
-function Ui:DrawReopenButton()
+--// Small floating window that shows/hides the menu (the X on the menu still closes Sigma Spy)
+--// Drag it by the "::" handle
+function Ui:DrawToggleIcon()
+	if self.ClosePending then return end
+
 	local WindowFlags = Bor(
 		G.ImGuiWindowFlags.NoTitleBar,
 		G.ImGuiWindowFlags.NoResize,
@@ -550,47 +560,33 @@ function Ui:DrawReopenButton()
 		G.ImGuiWindowFlags.AlwaysAutoResize
 	)
 	ImGui.SetNextWindowPos(ImVec2(8, 8), G.ImGuiCond.FirstUseEver)
-	ImGui.Begin("##SigmaSpyReopen", nil, WindowFlags)
-	if ImGui.Button("Sigma Spy") then
-		self:SetFlag("UiVisible", true)
+
+	if ImGui.Begin("##SigmaSpyToggle", nil, WindowFlags) then
+		ImGui.TextUnformatted("::")
+		ImGui.SameLine()
+
+		local Visible = Flags:GetFlagValue("UiVisible")
+		local Label = Visible and "Hide" or "Show"
+		if ImGui.Button(`{Label}##toggleMenu`) then
+			self:Defer(self.SetFlag, self, "UiVisible", not Visible)
+		end
 	end
 	ImGui.End()
 end
 
 function Ui:DrawMainWindow()
 	if self.ClosePending then return end
-	if not Flags:GetFlagValue("UiVisible") then
-		if self.IsMobileDevice then self:DrawReopenButton() end
-		return
-	end
+	if not Flags:GetFlagValue("UiVisible") then return end
 
 	local Width, Height = self:GetWindowSize()
-
-	--// Never open larger than the screen (phones are ~700x350 in Roblox units)
-	local Display = ImGui.GetIO().DisplaySize
-	local Margin = self.IsMobileDevice and 8 or 40
-	if Display and Display.x > 0 and Display.y > 0 then
-		Width = math.min(Width, Display.x - Margin * 2)
-		Height = math.min(Height, Display.y - Margin * 2)
-	end
-
-	--// Size picked in Options > Window size, applied once
-	local Pending = self.PendingSize
-	if Pending then
-		self.PendingSize = nil
-		local MaxW = Display and Display.x > 0 and Display.x - Margin or 4000
-		local MaxH = Display and Display.y > 0 and Display.y - Margin or 4000
-		Width = math.clamp(Pending[1], 280, MaxW)
-		Height = math.clamp(Pending[2], 200, MaxH)
-		self.CurrentSize = {Width, Height}
-		ImGui.SetNextWindowSize(ImVec2(Width, Height), G.ImGuiCond.Always or 1)
-	else
-		ImGui.SetNextWindowSize(ImVec2(Width, Height), G.ImGuiCond.FirstUseEver)
-	end
-	ImGui.SetNextWindowPos(ImVec2(Margin, Margin), G.ImGuiCond.FirstUseEver)
+	ImGui.SetNextWindowSize(ImVec2(Width, Height), G.ImGuiCond.FirstUseEver)
+	ImGui.SetNextWindowPos(ImVec2(40, 40), G.ImGuiCond.FirstUseEver)
 
 	--// "###" keeps the window ID stable while the title changes
 	local Open, Visible = ImGui.Begin(`{self.Title}###SigmaSpyMain`, true, 0)
+	if self.UseWindowFontScale then
+		pcall(ImGui.SetWindowFontScale, self.TextScale / 100)
+	end
 
 	if Visible then
 		if self.ContentReady then
@@ -601,9 +597,9 @@ function Ui:DrawMainWindow()
 	end
 	ImGui.End()
 
-	--// Close button = hide (press P to show again)
+	--// Close button (X) closes Sigma Spy, it does not minimize
 	if not Open then
-		self:SetFlag("UiVisible", false)
+		self.ClosePending = true
 	end
 end
 
@@ -800,39 +796,31 @@ function Ui:DrawRemoteTab(Data)
 	end
 end
 
---// Window size controls (presets and +/- steppers), so the UI is never too big
-function Ui:DrawWindowSizeOptions()
-	local Size = self.CurrentSize
-	if not Size then
-		local Width, Height = self:GetWindowSize()
-		Size = {Width, Height}
-		self.CurrentSize = Size
-	end
+--// Text size dropdown (the layout stays the same, only the font is scaled)
+Ui.TextScales = {25, 30, 40, 50, 60, 70, 80, 90, 100}
+Ui.TextScale = 100
 
-	ImGui.TextUnformatted(`Current: {math.floor(Size[1])} x {math.floor(Size[2])}`)
+function Ui:SetTextScale(Percent: number)
+	self.TextScale = Percent
 
-	local Presets = {
-		{"Small", 360, 240},
-		{"Medium", 480, 320},
-		{"Large", 640, 400},
-	}
-	for Index, Preset in next, Presets do
-		if Index > 1 then ImGui.SameLine() end
-		if ImGui.Button(`{Preset[1]}##size{Index}`) then
-			self.PendingSize = {Preset[2], Preset[3]}
+	local Scale = Percent / 100
+	local Success = pcall(function()
+		ImGui.GetIO().FontGlobalScale = Scale
+	end)
+
+	--// Fallback: scale per window if the global scale is not supported
+	self.UseWindowFontScale = not Success
+end
+
+function Ui:DrawTextSizeOptions()
+	if ImGui.BeginCombo("##TextSize", `{self.TextScale}%`) then
+		for _, Percent in next, self.TextScales do
+			local Selected = Percent == self.TextScale
+			if ImGui.Selectable(`{Percent}%##textsize{Percent}`, Selected) then
+				self:SetTextScale(Percent)
+			end
 		end
-	end
-
-	local Step = 40
-	local Steppers = {
-		{"Width -", -Step, 0}, {"Width +", Step, 0},
-		{"Height -", 0, -Step}, {"Height +", 0, Step},
-	}
-	for Index, Stepper in next, Steppers do
-		if Index % 2 == 0 then ImGui.SameLine() end
-		if ImGui.Button(`{Stepper[1]}##step{Index}`) then
-			self.PendingSize = {Size[1] + Stepper[2], Size[2] + Stepper[3]}
-		end
+		ImGui.EndCombo()
 	end
 end
 
@@ -857,8 +845,8 @@ function Ui:DrawOptionsTab()
 		end
 	end
 
-	ImGui.SeparatorText("Window size")
-	self:DrawWindowSizeOptions()
+	ImGui.SeparatorText("Text size")
+	self:DrawTextSizeOptions()
 
 	ImGui.SeparatorText("Information")
 	ImGui.BulletText("Sigma spy - Written by depso!")
