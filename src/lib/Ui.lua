@@ -13,7 +13,7 @@
 
 local Ui = {
 	DefaultEditorContent = [=[--[[
-	Sigma Spy, written by depso
+	Sigma Spy Remake, written by EnemyFiles
 	Hooks rewritten and many more fixes!
 
 	Discord: https://discord.gg/bkUkm2vSbv
@@ -221,6 +221,15 @@ function Ui:LoadImGui()
 end
 
 function Ui:GetHiddenParent(): Instance
+	--// Configuration.UiParent = "PlayerGui" | "CoreGui" forces a parent (some mobile
+	--// executors do not deliver touch input to gethui() containers)
+	local Forced = Configuration.UiParent
+	if Forced == "PlayerGui" then
+		return game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+	elseif Forced == "CoreGui" then
+		return self.Services.CoreGui
+	end
+
 	if gethui then
 		local Success, Parent = pcall(gethui)
 		if Success and Parent then return Parent end
@@ -231,7 +240,13 @@ end
 
 function Ui:IsMobile(): boolean
 	local Success, Result = pcall(Backend.IsTouchDevice)
-	return Success and Result or false
+	if Success and Result then return true end
+
+	--// Some mobile executors report no touch to the backend, ask Roblox directly
+	local UserInputService = game:GetService("UserInputService")
+	return UserInputService.TouchEnabled
+		and not UserInputService.KeyboardEnabled
+		and not UserInputService.MouseEnabled
 end
 
 function Ui:StartImGui()
@@ -527,13 +542,42 @@ function Ui:GetWindowSize(): (number, number)
 	return Size[1], Size[2]
 end
 
+--// Touch devices have no keyboard to press P, so show a small button to reopen the UI
+function Ui:DrawReopenButton()
+	local WindowFlags = Bor(
+		G.ImGuiWindowFlags.NoTitleBar,
+		G.ImGuiWindowFlags.NoResize,
+		G.ImGuiWindowFlags.NoScrollbar,
+		G.ImGuiWindowFlags.NoSavedSettings,
+		G.ImGuiWindowFlags.AlwaysAutoResize
+	)
+	ImGui.SetNextWindowPos(ImVec2(8, 8), G.ImGuiCond.FirstUseEver)
+	ImGui.Begin("##SigmaSpyReopen", nil, WindowFlags)
+	if ImGui.Button("Sigma Spy") then
+		self:SetFlag("UiVisible", true)
+	end
+	ImGui.End()
+end
+
 function Ui:DrawMainWindow()
 	if self.ClosePending then return end
-	if not Flags:GetFlagValue("UiVisible") then return end
+	if not Flags:GetFlagValue("UiVisible") then
+		if self.IsMobileDevice then self:DrawReopenButton() end
+		return
+	end
 
 	local Width, Height = self:GetWindowSize()
+
+	--// Never open larger than the screen (phones are ~700x350 in Roblox units)
+	local Display = ImGui.GetIO().DisplaySize
+	local Margin = self.IsMobileDevice and 8 or 40
+	if Display and Display.x > 0 and Display.y > 0 then
+		Width = math.min(Width, Display.x - Margin * 2)
+		Height = math.min(Height, Display.y - Margin * 2)
+	end
+
 	ImGui.SetNextWindowSize(ImVec2(Width, Height), G.ImGuiCond.FirstUseEver)
-	ImGui.SetNextWindowPos(ImVec2(40, 40), G.ImGuiCond.FirstUseEver)
+	ImGui.SetNextWindowPos(ImVec2(Margin, Margin), G.ImGuiCond.FirstUseEver)
 
 	--// "###" keeps the window ID stable while the title changes
 	local Open, Visible = ImGui.Begin(`{self.Title}###SigmaSpyMain`, true, 0)
